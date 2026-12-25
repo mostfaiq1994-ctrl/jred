@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>زيارات المندوب</title>
+<meta name="claude:search" content="تطبيق عربي لتسجيل زيارات المندوب للمحلات. يضيف المستخدم الزيارات اليومية ويصدر جرد PDF بشكل جدول ورسالة نصية للمحلات التي تتعامل والتي لا تتعامل.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{color-scheme:light;--bg:#f4f4f1;--card:#fff;--tx:#1b1b1b;--ln:#d8d8d2;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#141414;--card:#222;--tx:#eee;--ln:#3a3a3a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141414;--card:#222;--tx:#eee;--ln:#3a3a3a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif;padding:12px 12px 90px;max-width:640px;margin:auto}
+h2{margin:6px 0 12px;background:#ffe600;color:#000;padding:10px;border-radius:10px;text-align:center;font-size:19px}
+input,select,textarea,button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:11px;width:100%;margin-bottom:8px}
+button{font-weight:700}.go{background:#ffe600;color:#000;border:0}
+.g{display:flex;gap:8px}.g>*{flex:1;min-width:0}label{font-size:13px;display:block}
+.it{background:var(--card);border-radius:10px;padding:10px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.it button{width:auto;margin:0;padding:6px 10px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--ln)}
+nav button{margin:0}nav .on{background:#ffe600;color:#000}section{display:none}section.on{display:block}
+textarea{min-height:320px}
+</style></head><body>
+<section id="p0" class="on"><h2>زيارة جديدة</h2>
+<label>التاريخ<input type="date" id="d"></label>
+<input id="region" placeholder="المنطقة">
+<input id="name" placeholder="اسم الزبون" list="names" autocomplete="off"><datalist id="names"></datalist>
+<input id="phone" type="tel" placeholder="رقم الهاتف">
+<div class="g"><label>لعيونك<input id="l" type="number" inputmode="numeric" value="0"></label><label>ريفال<input id="r" type="number" inputmode="numeric" value="0"></label><label>التصنيف<select id="c"><option>A+<option>A<option selected>B<option>C</select></label></div>
+<label>زيارة اليسرى<select id="v"><option>لا يزوره مندوب<option>يزوره مندوب</select></label>
+<label>بعد الزيارة<select id="a"><option>يريد التعامل<option>لا يريد التعامل<option>يتعامل مع الجملة<option>يتعامل<option>لا يتعامل مع الشركات</select></label>
+<button class="go" id="save">حفظ الزيارة</button>
+<b id="count"></b><div id="list"></div></section>
+
+<section id="p1"><h2>جرد PDF</h2>
+<button class="go" data-q="day">جرد اليوم</button>
+<button class="go" data-q="month">جرد هذا الشهر</button>
+<div class="g"><label>من تاريخ<input type="date" id="from"></label><label>إلى تاريخ<input type="date" id="to"></label></div>
+<label>الزبائن<select id="kind"><option value="">كل الزبائن<option value="yes">التي تتعامل<option value="no">التي لا تتعامل</select></label>
+<button data-q="range">جرد المدة المختارة</button><p id="msg"></p>
+<h2>نسخة احتياطية</h2><button id="bk">حفظ نسخة</button><label>استرجاع نسخة<input type="file" id="rs" accept=".json"></label></section>
+
+<section id="p2"><h2>رسالة الجرد</h2>
+<div class="g"><label>من<input type="date" id="mf"></label><label>إلى<input type="date" id="mt"></label></div>
+<textarea id="txt"></textarea><button class="go" id="copy">نسخ الرسالة</button></section>
+
+<nav><button class="on">الزيارات</button><button>PDF</button><button>الرسالة</button></nav>
+<script>
+const $=i=>document.getElementById(i),F=['region','name','phone','l','r','c','v','a'];
+const iso=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const fmt=s=>s.split('-').reverse().join('/');
+let data=[],edit=null;try{data=JSON.parse(localStorage.getItem('visits'))||[]}catch(e){}
+const store=()=>{try{localStorage.setItem('visits',JSON.stringify(data))}catch(e){alertMsg('تعذر الحفظ')}};
+const alertMsg=t=>{$('msg').textContent=t;$('count').textContent=t};
+const between=(a,b)=>data.filter(x=>x.d>=a&&x.d<=b).sort((x,y)=>x.d.localeCompare(y.d)||x.id-y.id);
+function render(){
+ const rows=between($('d').value,$('d').value);$('count').textContent='زيارات هذا اليوم: '+rows.length;
+ $('list').textContent='';
+ rows.forEach((x,i)=>{const e=document.createElement('div');e.className='it';
+  const s=document.createElement('span');s.textContent=`${i+1}. ${x.name} — ${x.a}`;e.append(s);
+  const box=document.createElement('span');box.className='g';
+  const b=document.createElement('button');b.textContent='تعديل';b.onclick=()=>{edit=x.id;F.forEach(f=>$(f).value=x[f]);keep();scrollTo(0,0)};
+  const del=document.createElement('button');del.textContent='حذف';del.onclick=()=>{if(del.textContent==='حذف'){del.textContent='تأكيد؟';return}data=data.filter(y=>y!==x);if(edit===x.id)edit=null;keep();store();render()};
+  box.append(b,del);e.append(box);$('list').append(e)});
+ $('names').textContent='';new Set(data.map(x=>x.name)).forEach(n=>$('names').append(new Option(n)));
+ message();
+}
+$('name').onchange=()=>{const o=[...data].reverse().find(x=>x.name===$('name').value);if(o)F.forEach(f=>$(f).value=o[f])};
+$('save').onclick=()=>{if(!$('name').value.trim()||!$('d').value){alertMsg('اكتب اسم الزبون والتاريخ');return}
+ const x={id:edit||Date.now(),d:$('d').value};F.forEach(f=>x[f]=$(f).value.trim());
+ data=data.filter(y=>y.id!==x.id).concat(x);edit=null;store();
+ ['name','phone'].forEach(f=>$(f).value='');$('l').value=$('r').value=0;keep();render()};
+function message(){
+ const a=$('mf').value,b=$('mt').value,rows=between(a,b),last=new Map(rows.map(x=>[x.name,x]));
+ const u=[...last.values()],line=x=>x.name+(x.phone?' '+x.phone:'');
+ $('txt').value=`${[...new Set(u.map(x=>x.region).filter(Boolean))].join(' و ')}  التاريخ: ${a===b?fmt(a):fmt(a)+' - '+fmt(b)}\n\nالمحلات التي تتعامل:\n\n${u.filter(x=>!x.a.startsWith('لا')).map(line).join('\n\n')}\n\nالمحلات التي لا تتعامل:\n\n${u.filter(x=>x.a.startsWith('لا')).map(line).join('\n\n')}`;
+}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('txt').value);$('copy').textContent='تم النسخ ✓'}catch(e){$('txt').select();$('copy').textContent='حدد النص وانسخه'}setTimeout(()=>$('copy').textContent='نسخ الرسالة',2000)};
+const dl=window.claude?claude.use('downloads'):Promise.resolve(null);
+async function save(filename,blob){const d=await dl;if(!window.claude){const k=document.createElement('a');k.href=URL.createObjectURL(blob);k.download=filename;document.body.append(k);k.click();k.remove();return}if(!d){alertMsg('الحفظ غير متاح هنا، افتح الرابط من حساب Claude');return}
+ try{await d.save({filename,data:blob});alertMsg('تم تجهيز الملف')}catch(e){alertMsg('لم يتم حفظ الملف')}}
+const W=[60,150,300,200,90,90,110,220,240],H=['ت','المنطقة','اسم الزبون','رقم الهاتف','لعيونك','ريفال','التصنيف','زيارة اليسرى','بعد الزيارة'];
+function page(rows,start,title){
+ const cv=document.createElement('canvas'),w=1460,h=40+90+34*(rows.length+1);cv.width=w;cv.height=Math.max(h,1000);
+ const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,cv.height);g.direction='rtl';g.textAlign='center';g.textBaseline='middle';
+ g.fillStyle='#ffff00';g.fillRect(0,20,w,90);g.strokeRect(0,20,w,90);g.fillStyle='#000';
+ g.font='bold 34px Arial';g.fillText('زيارات دراسة تسويقية',w/2,52);g.font='20px Arial';g.fillText(title,w/2,92);
+ const row=(cells,y,bold)=>{let x=w;g.font=(bold?'bold ':'')+'19px Arial';cells.forEach((t,i)=>{x-=W[i];g.strokeRect(x,y,W[i],34);g.fillText(String(t),x+W[i]/2,y+18,W[i]-8)})};
+ row(H,110,true);rows.forEach((x,i)=>row([start+i+1,x.region,x.name,x.phone,x.l||0,x.r||0,x.c,x.v,x.a],144+34*i));
+ return cv;
+}
+function pdf(a,b,k=''){
+ const rows=between(a,b).filter(x=>!k||x.a.startsWith('لا')===(k==='no'));if(!a||!b||!rows.length){alertMsg('لا توجد زيارات في هذه المدة');return}
+ if(!window.jspdf){alertMsg('تأكد من الإنترنت وأعد فتح التطبيق');return}
+ let doc;for(let i=0;i<rows.length;i+=25){const cv=page(rows.slice(i,i+25),i,(a===b?fmt(a):'من '+fmt(a)+' إلى '+fmt(b))+(k?' - المحلات التي '+(k==='no'?'لا تتعامل':'تتعامل'):''));
+  const size=[cv.width,cv.height];
+  if(!doc)doc=new jspdf.jsPDF({orientation:'l',unit:'px',format:size});else doc.addPage(size,'l');
+  doc.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',0,0,...size)}
+ save(`jard_${a}_${b}${k?'_'+k:''}.pdf`,doc.output('blob'));
+}
+document.querySelectorAll('[data-q]').forEach(btn=>btn.onclick=()=>{const t=iso(),q=btn.dataset.q;
+ if(q==='day')pdf(t,t);else if(q==='month')pdf(t.slice(0,8)+'01',t.slice(0,8)+'31');else pdf($('from').value,$('to').value,$('kind').value)});
+$('bk').onclick=()=>save('nuskha_'+iso()+'.json',new Blob([JSON.stringify(data)],{type:'application/json'}));
+$('rs').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!Array.isArray(n))throw 0;
+ const ids=new Set(data.map(x=>x.id));data=data.concat(n.filter(x=>x&&x.d&&x.name&&!ids.has(x.id)));store();render();alertMsg('تم الاسترجاع')}catch(err){alertMsg('ملف غير صالح')}};
+['d','from','to','mf','mt'].forEach(i=>$(i).value=iso());
+$('d').onchange=()=>{edit=null;$('mf').value=$('mt').value=$('d').value;render()};
+$('mf').onchange=$('mt').onchange=message;
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('p'+i).classList.add('on');message();scrollTo(0,0)});
+function keep(){try{localStorage.setItem('draft',JSON.stringify({edit,day:iso(),d:$('d').value,f:F.map(f=>$(f).value)}))}catch(e){}}
+try{const s=JSON.parse(localStorage.getItem('draft'));if(s&&(s.day===iso()||s.f[1])){edit=s.edit;$('d').value=$('mf').value=$('mt').value=s.d;F.forEach((f,i)=>$(f).value=s.f[i])}}catch(e){}
+$('p0').addEventListener('input',keep);$('p0').addEventListener('change',keep);
+render();
+</script></body></html>
