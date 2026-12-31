@@ -90,9 +90,9 @@ function page(rows,start,title){
 function pdf(a,b,k=''){
  const rows=between(a,b).filter(x=>!k||x.a.startsWith('لا')===(k==='no'));if(!a||!b||!rows.length){alertMsg('لا توجد زيارات في هذه المدة');return}
  if(!window.jspdf){alertMsg('تأكد من الإنترنت وأعد فتح التطبيق');return}
- let doc;for(let i=0;i<rows.length;i+=25){const cv=page(rows.slice(i,i+25),i,(a===b?fmt(a):'من '+fmt(a)+' إلى '+fmt(b))+(k?' - المحلات التي '+(k==='no'?'لا تتعامل':'تتعامل'):''));
-  const size=[cv.width,cv.height];
-  if(!doc)doc=new jspdf.jsPDF({orientation:'l',unit:'px',format:size});else doc.addPage(size,'l');
+ let doc;for(let i=0;i<rows.length;i+=50){const cv=page(rows.slice(i,i+50),i,(a===b?fmt(a):'من '+fmt(a)+' إلى '+fmt(b))+(k?' - المحلات التي '+(k==='no'?'لا تتعامل':'تتعامل'):''));
+  const size=[cv.width,cv.height],o=cv.width>cv.height?'l':'p';
+  if(!doc)doc=new jspdf.jsPDF({orientation:o,unit:'px',format:size});else doc.addPage(size,o);
   doc.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',0,0,...size)}
  save(`jard_${a}_${b}${k?'_'+k:''}.pdf`,doc.output('blob'));
 }
